@@ -25,6 +25,7 @@ Both are plain JavaScript with no build step.
 **Your Library page**
 
 - Playlists, Podcasts, Artists and Albums tabs with a cover grid
+- A sort button: recents, date added, name, or artist (creator for playlists and podcasts), remembered for each tab
 - A play button on each cover
 
 If your playlists can't be loaded, Spotify's own library comes back.

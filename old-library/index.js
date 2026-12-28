@@ -12,6 +12,17 @@ const TABS = [
 	{ id: "albums", label: "Albums", path: `${ROUTE}/albums`, filter: "0", empty: "Save your first album", hint: "Albums you save will appear here." },
 ];
 
+// The ids are Spotify's own sort orders.
+const RECENTS = { id: "6", label: "Recents" };
+const ADDED = { id: "1", label: "Date added" };
+const NAME = { id: "0", label: "Name" };
+const SORTS = {
+	playlists: [RECENTS, ADDED, NAME, { id: "2", label: "Creator" }],
+	podcasts: [RECENTS, ADDED, NAME, { id: "2", label: "Creator" }],
+	artists: [RECENTS, ADDED, NAME],
+	albums: [RECENTS, ADDED, NAME, { id: "2", label: "Artist" }],
+};
+
 const PAGES = { playlist: "playlist", show: "show", artist: "artist", album: "album" };
 
 const h = (...args) => Spicetify.React.createElement(...args);
@@ -45,18 +56,45 @@ function subtitle(item) {
 
 // ---------------------------------------------------------------- data
 
-// Last loaded items per tab, so going back to the page shows them at once.
+const SORT_KEY = "oldLibrary:sort";
+
+function readSorts() {
+	try {
+		return JSON.parse(Spicetify.LocalStorage.get(SORT_KEY)) ?? {};
+	} catch {
+		return {};
+	}
+}
+
+function saveSorts(sorts) {
+	try {
+		Spicetify.LocalStorage.set(SORT_KEY, JSON.stringify(sorts));
+	} catch (error) {
+		console.error("[old-library] could not save the sort order", error); // storage can be full
+	}
+}
+
+const sortOf = (tab, sorts) => SORTS[tab.id].find((sort) => sort.id === sorts[tab.id]) ?? SORTS[tab.id][0];
+
+// Last loaded items per tab and sort order, so going back to the page shows them at once.
 const cache = new Map();
 
-async function fetchItems(tab, offset, limit) {
-	const page = await Spicetify.Platform.LibraryAPI.getContents({ filters: [tab.filter], flattenTree: true, offset, limit });
+async function fetchItems(tab, sort, offset, limit) {
+	const page = await Spicetify.Platform.LibraryAPI.getContents({
+		filters: [tab.filter],
+		sortOrder: sort.id,
+		flattenTree: true,
+		offset,
+		limit,
+	});
 	if (!Array.isArray(page?.items)) throw new Error("Unexpected library data");
 	return { items: page.items, total: page.totalLength ?? 0 };
 }
 
-function useLibrary(tab) {
+function useLibrary(tab, sort) {
+	const key = `${tab.id}:${sort.id}`;
 	const { useState, useEffect, useRef, useCallback } = Spicetify.React;
-	const [state, setState] = useState(() => cache.get(tab.id) ?? null); // { items, total }
+	const [state, setState] = useState(() => cache.get(key) ?? null); // { items, total }
 	const [error, setError] = useState(null);
 	const job = useRef(0); // only the newest request may change the page
 	const busy = useRef(false);
@@ -66,12 +104,12 @@ function useLibrary(tab) {
 			const id = ++job.current;
 			busy.current = true;
 			try {
-				const page = await fetchItems(tab, offset, limit);
+				const page = await fetchItems(tab, sort, offset, limit);
 				if (id !== job.current) return;
-				const next = { items: offset ? [...cache.get(tab.id).items, ...page.items] : page.items, total: page.total };
+				const next = { items: offset ? [...cache.get(key).items, ...page.items] : page.items, total: page.total };
 				// An empty page before the end would otherwise be requested forever.
 				if (!page.items.length) next.total = next.items.length;
-				cache.set(tab.id, next);
+				cache.set(key, next);
 				setState(next);
 				setError(null);
 			} catch (reason) {
@@ -82,14 +120,14 @@ function useLibrary(tab) {
 				if (id === job.current) busy.current = false;
 			}
 		},
-		[tab]
+		[tab, sort, key]
 	);
 
-	const reload = useCallback(() => run(0, Math.max(PAGE_SIZE, cache.get(tab.id)?.items.length ?? 0)), [run, tab]);
+	const reload = useCallback(() => run(0, Math.max(PAGE_SIZE, cache.get(key)?.items.length ?? 0)), [run, key]);
 	const more = useCallback(() => {
-		const loaded = cache.get(tab.id);
+		const loaded = cache.get(key);
 		if (!busy.current && loaded && loaded.items.length < loaded.total) run(loaded.items.length, PAGE_SIZE);
-	}, [run, tab]);
+	}, [run, key]);
 
 	useEffect(() => {
 		reload();
@@ -125,11 +163,12 @@ function usePlayer() {
 
 // ---------------------------------------------------------------- components
 
-const Icon = ({ path }) =>
-	h("svg", { viewBox: "0 0 16 16", width: 20, height: 20, fill: "currentColor", "aria-hidden": true }, h("path", { d: path }));
+const Icon = ({ path, size = 20 }) =>
+	h("svg", { viewBox: "0 0 16 16", width: size, height: size, fill: "currentColor", "aria-hidden": true }, h("path", { d: path }));
 
 const PLAY = "M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z";
 const PAUSE = "M2.7 1a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7H2.7zm8 0a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-2.6z";
+const ARROW = "M2.5 5h11L8 11.5z";
 const HEART = "M8 14.2 6.9 13.2C3.4 10 1.2 8 1.2 5.5A3.5 3.5 0 0 1 4.8 2C6 2 7.2 2.6 8 3.5 8.8 2.6 10 2 11.2 2a3.5 3.5 0 0 1 3.6 3.5c0 2.5-2.2 4.5-5.7 7.7z";
 
 function Cover({ item }) {
@@ -207,8 +246,60 @@ function More({ count, more }) {
 
 const Message = ({ title, text, children }) => h("div", { className: "oldlib-message" }, h("h2", null, title), text && h("p", null, text), children);
 
-function Grid({ tab }) {
-	const { state, error, reload, more } = useLibrary(tab);
+function SortButton({ sorts, current, onPick }) {
+	const { useState, useEffect, useRef } = Spicetify.React;
+	const [open, setOpen] = useState(false);
+	const box = useRef(null);
+	useEffect(() => {
+		if (!open) return;
+		const onPointer = (event) => !box.current?.contains(event.target) && setOpen(false);
+		const onKey = (event) => {
+			if (event.key !== "Escape") return;
+			event.stopPropagation();
+			setOpen(false);
+		};
+		document.addEventListener("pointerdown", onPointer, true);
+		document.addEventListener("keydown", onKey, true);
+		return () => {
+			document.removeEventListener("pointerdown", onPointer, true);
+			document.removeEventListener("keydown", onKey, true);
+		};
+	}, [open]);
+	return h(
+		"div",
+		{ ref: box, className: "oldlib-sort" },
+		h(
+			"button",
+			{ type: "button", className: "oldlib-sort-button", "aria-haspopup": "menu", "aria-expanded": open, onClick: () => setOpen(!open) },
+			`Sort by: ${current.label}`,
+			h(Icon, { path: ARROW, size: 12 })
+		),
+		open &&
+			h(
+				"div",
+				{ className: "oldlib-sort-menu", role: "menu" },
+				sorts.map((sort) =>
+					h(
+						"button",
+						{
+							key: sort.id,
+							type: "button",
+							role: "menuitemradio",
+							"aria-checked": sort === current,
+							onClick: () => {
+								setOpen(false);
+								onPick(sort);
+							},
+						},
+						sort.label
+					)
+				)
+			)
+	);
+}
+
+function Grid({ tab, sort }) {
+	const { state, error, reload, more } = useLibrary(tab, sort);
 	const playing = usePlayer();
 	if (error && !state) {
 		return h(Message, { title: "Could not load your library" }, h("button", { type: "button", className: "oldlib-retry", onClick: reload }, "Try again"));
@@ -236,6 +327,13 @@ function Page() {
 	const { useState, useEffect } = Spicetify.React;
 	const { History } = Spicetify.Platform;
 	const [tab, setTab] = useState(() => tabAt(History.location.pathname));
+	const [sorts, setSorts] = useState(readSorts);
+	const sort = sortOf(tab, sorts);
+	const pickSort = (picked) => {
+		const next = { ...sorts, [tab.id]: picked.id };
+		saveSorts(next);
+		setSorts(next);
+	};
 	useEffect(
 		() =>
 			History.listen((update) => {
@@ -264,8 +362,13 @@ function Page() {
 				)
 			)
 		),
-		h("h1", null, tab.label),
-		h(Grid, { key: tab.id, tab })
+		h(
+			"header",
+			{ className: "oldlib-header" },
+			h("h1", null, tab.label),
+			h(SortButton, { key: tab.id, sorts: SORTS[tab.id], current: sort, onPick: pickSort })
+		),
+		h(Grid, { key: `${tab.id}:${sort.id}`, tab, sort })
 	);
 }
 
