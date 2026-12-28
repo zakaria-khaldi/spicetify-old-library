@@ -13,6 +13,8 @@
 	const RETRY_DELAYS = [1000, 3000, 8000];
 	const RETRY_LATER = 30000;
 	const HOVER_OPEN_DELAY = 700;
+	const LIBRARY_APP = "old-library"; // the custom app with the old "Your Library" page
+	const LIBRARY_PATH = `/${LIBRARY_APP}`;
 
 	// ---------------------------------------------------------------- startup
 
@@ -79,7 +81,8 @@
 
 		let tree = null; // null until playlists have loaded, and again if loading fails
 		let loadSeq = 0;
-		let showNewLibrary = false; // "Your Library" was clicked
+		const hasLibraryPage = !!Spicetify.Config?.custom_apps?.includes(LIBRARY_APP);
+		let showNewLibrary = false; // "Your Library" was clicked, and the custom app is not installed
 		let playingUri = null;
 		let drag = null; // the playlist or folder being dragged, if any
 		let dropMark = null; // { el, zone }
@@ -138,6 +141,8 @@ html.oldlib-on .Root__nav-bar { --left-sidebar-width: var(--oldlib-width) !impor
 html.oldlib-on .Root__nav-bar > :not(#${PANEL_ID}) { display: none !important; }
 html:not(.oldlib-on) #${PANEL_ID} { display: none !important; }
 html:not(.oldlib-peek) #${BACK_ID} { display: none !important; }
+html.oldlib-on .custom-navlinks-scrollable_container [role="presentation"] > :has(> .custom-navlink[aria-label="Old Library"]),
+html.oldlib-on .custom-navlink[aria-label="Old Library"] { display: none !important; }
 html.oldlib-hide-home .main-globalNav-link-icon:not(.custom-navlink) { display: none !important; }
 
 #${PANEL_ID} {
@@ -363,7 +368,8 @@ html.oldlib-hide-home .main-globalNav-link-icon:not(.custom-navlink) { display: 
 			{ id: PANEL_ID, "aria-label": "Old library" },
 			link("Home", icon(PATHS.home), "/", () => go("/")),
 			link("Search", icon(PATHS.search), "/search", () => go("/search")),
-			link("Your Library", icon(PATHS.library), undefined, () => {
+			link("Your Library", icon(PATHS.library), LIBRARY_PATH, () => {
+				if (hasLibraryPage) return go(LIBRARY_PATH);
 				showNewLibrary = true;
 				applyMode();
 			}),
@@ -488,7 +494,7 @@ html.oldlib-hide-home .main-globalNav-link-icon:not(.custom-navlink) { display: 
 			const path = History.location.pathname.replace(/(.)\/$/, "$1");
 			for (const el of panel.querySelectorAll(".oldlib-link[data-path]")) {
 				const target = el.dataset.path;
-				const active = path === target || (target === "/search" && path.startsWith("/search/"));
+				const active = path === target || (target !== "/" && path.startsWith(`${target}/`));
 				el.classList.toggle("oldlib-active", active);
 				if (active) el.setAttribute("aria-current", "page");
 				else el.removeAttribute("aria-current");
