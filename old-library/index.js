@@ -2,6 +2,7 @@
 // Spicetify calls render() when the page opens. No build step, so no JSX.
 
 const ROUTE = "/old-library";
+const FOLDER_ROUTE = `${ROUTE}/folder/`;
 const PAGE_SIZE = 50;
 
 // "filter" is Spotify's own number for the kind of item in LibraryAPI.getContents().
@@ -27,8 +28,16 @@ const PAGES = { playlist: "playlist", show: "show", artist: "artist", album: "al
 
 const h = (...args) => Spicetify.React.createElement(...args);
 const go = (path) => Spicetify.Platform.History.push(path);
-const pathOf = (item) => `/${PAGES[item.type]}/${item.uri.split(":").pop()}`;
-const tabAt = (pathname) => TABS.find((tab) => tab.path === pathname.replace(/(.)\/$/, "$1")) ?? TABS[0];
+const folderPath = (uri) => FOLDER_ROUTE + encodeURIComponent(uri);
+const pathOf = (item) => (item.type === "folder" ? folderPath(item.uri) : `/${PAGES[item.type]}/${item.uri.split(":").pop()}`);
+
+// What a path shows: a tab, or a folder inside the Playlists tab.
+function viewAt(pathname) {
+	if (pathname.startsWith(FOLDER_ROUTE)) return { tab: TABS[0], folder: decodeURIComponent(pathname.slice(FOLDER_ROUTE.length)) };
+	return { tab: TABS.find((tab) => tab.path === pathname.replace(/(.)\/$/, "$1")) ?? TABS[0], folder: null };
+}
+
+const count = (number, word) => `${number} ${word}${number === 1 ? "" : "s"}`;
 
 // Covers can be web links, or Spotify's own image and mosaic addresses.
 function coverUrl(images) {
@@ -49,6 +58,8 @@ function subtitle(item) {
 			return (item.artists ?? []).map((artist) => artist.name).join(", ");
 		case "show":
 			return item.publisher ?? "";
+		case "folder":
+			return [item.numberOfFolders && count(item.numberOfFolders, "folder"), count(item.numberOfPlaylists ?? 0, "playlist")].filter(Boolean).join(", ");
 		default:
 			return "Artist";
 	}
@@ -76,25 +87,25 @@ function saveSorts(sorts) {
 
 const sortOf = (tab, sorts) => SORTS[tab.id].find((sort) => sort.id === sorts[tab.id]) ?? SORTS[tab.id][0];
 
-// Last loaded items per tab and sort order, so going back to the page shows them at once.
+// Last loaded items per tab, folder and sort order, so going back to the page shows them at once.
 const cache = new Map();
 
-async function fetchItems(tab, sort, offset, limit) {
+async function fetchItems(tab, folder, sort, offset, limit) {
 	const page = await Spicetify.Platform.LibraryAPI.getContents({
 		filters: [tab.filter],
 		sortOrder: sort.id,
-		flattenTree: true,
+		folderUri: folder ?? undefined,
 		offset,
 		limit,
 	});
 	if (!Array.isArray(page?.items)) throw new Error("Unexpected library data");
-	return { items: page.items, total: page.totalLength ?? 0 };
+	return { items: page.items, total: page.totalLength ?? 0, name: page.openedFolderName, parent: page.parentFolderUri };
 }
 
-function useLibrary(tab, sort) {
-	const key = `${tab.id}:${sort.id}`;
+function useLibrary(tab, folder, sort) {
+	const key = `${folder ?? tab.id}:${sort.id}`;
 	const { useState, useEffect, useRef, useCallback } = Spicetify.React;
-	const [state, setState] = useState(() => cache.get(key) ?? null); // { items, total }
+	const [state, setState] = useState(() => cache.get(key) ?? null); // what fetchItems() returned, with all pages so far
 	const [error, setError] = useState(null);
 	const job = useRef(0); // only the newest request may change the page
 	const busy = useRef(false);
@@ -104,9 +115,9 @@ function useLibrary(tab, sort) {
 			const id = ++job.current;
 			busy.current = true;
 			try {
-				const page = await fetchItems(tab, sort, offset, limit);
+				const page = await fetchItems(tab, folder, sort, offset, limit);
 				if (id !== job.current) return;
-				const next = { items: offset ? [...cache.get(key).items, ...page.items] : page.items, total: page.total };
+				const next = { ...page, items: offset ? [...cache.get(key).items, ...page.items] : page.items };
 				// An empty page before the end would otherwise be requested forever.
 				if (!page.items.length) next.total = next.items.length;
 				cache.set(key, next);
@@ -120,7 +131,7 @@ function useLibrary(tab, sort) {
 				if (id === job.current) busy.current = false;
 			}
 		},
-		[tab, sort, key]
+		[tab, folder, sort, key]
 	);
 
 	const reload = useCallback(() => run(0, Math.max(PAGE_SIZE, cache.get(key)?.items.length ?? 0)), [run, key]);
@@ -163,11 +174,13 @@ function usePlayer() {
 
 // ---------------------------------------------------------------- components
 
-const Icon = ({ path, size = 20 }) =>
-	h("svg", { viewBox: "0 0 16 16", width: size, height: size, fill: "currentColor", "aria-hidden": true }, h("path", { d: path }));
+const Icon = ({ path, size = 20, box = 16 }) =>
+	h("svg", { viewBox: `0 0 ${box} ${box}`, width: size, height: size, fill: "currentColor", "aria-hidden": true }, h("path", { d: path }));
 
 const PLAY = "M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z";
 const PAUSE = "M2.7 1a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7H2.7zm8 0a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-2.6z";
+const BACK = "M10.7 2.3 5 8l5.7 5.7 1.1-1.1L7.2 8l4.6-4.6z";
+const FOLDER = "M1 4a2 2 0 0 1 2-2h5.155a3 3 0 0 1 2.598 1.5l.866 1.5H21a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V4zm7.155 0H3v16h18V7H10.464L9.021 4.5a1 1 0 0 0-.866-.5z";
 const ARROW = "M2.5 5h11L8 11.5z";
 const HEART = "M8 14.2 6.9 13.2C3.4 10 1.2 8 1.2 5.5A3.5 3.5 0 0 1 4.8 2C6 2 7.2 2.6 8 3.5 8.8 2.6 10 2 11.2 2a3.5 3.5 0 0 1 3.6 3.5c0 2.5-2.2 4.5-5.7 7.7z";
 
@@ -203,7 +216,7 @@ function Card({ item, playing }) {
 		h(
 			"div",
 			{ className: "oldlib-cover-box" },
-			h(Cover, { item }),
+			item.type === "folder" ? h("div", { className: "oldlib-cover oldlib-folder" }, h(Icon, { path: FOLDER, size: 64, box: 24 })) : h(Cover, { item }),
 			h(
 				"button",
 				{ type: "button", className: "oldlib-play", "aria-label": `${playing ? "Pause" : "Play"} ${name}`, onClick: onPlay },
@@ -298,35 +311,58 @@ function SortButton({ sorts, current, onPick }) {
 	);
 }
 
-function Grid({ tab, sort }) {
-	const { state, error, reload, more } = useLibrary(tab, sort);
+function Header({ title, folder, parent, children }) {
+	return h(
+		"header",
+		{ className: "oldlib-header" },
+		folder &&
+			h(
+				"button",
+				{ type: "button", className: "oldlib-back", "aria-label": "Back to the parent folder", onClick: () => go(parent ? folderPath(parent) : ROUTE) },
+				h(Icon, { path: BACK })
+			),
+		h("h1", { title }, title),
+		children
+	);
+}
+
+const Retry = ({ onClick }) => h("button", { type: "button", className: "oldlib-retry", onClick }, "Try again");
+
+// One tab or folder: its title, sort button and grid.
+function View({ tab, folder, sort, onSort }) {
+	const { state, error, reload, more } = useLibrary(tab, folder, sort);
 	const playing = usePlayer();
-	if (error && !state) {
-		return h(Message, { title: "Could not load your library" }, h("button", { type: "button", className: "oldlib-retry", onClick: reload }, "Try again"));
-	}
-	if (!state) return null;
-	const items = state.items.filter((item) => PAGES[item.type]); // folders are flattened
-	const isPlaylists = tab.id === "playlists";
+	const items = state?.items.filter((item) => item.type === "folder" || PAGES[item.type]) ?? [];
+	const liked = tab.id === "playlists" && !folder;
+	const complete = state && state.items.length >= state.total;
+	const empty = folder ? { title: "This folder is empty" } : { title: tab.empty, text: tab.hint };
+	const failure = !state ? (folder ? "Could not open this folder" : "Could not load your library") : "Could not load everything";
 	return h(
 		Spicetify.React.Fragment,
 		null,
-		(isPlaylists || items.length > 0) &&
+		h(
+			Header,
+			{ title: folder ? (state?.name ?? "") : tab.label, folder, parent: state?.parent },
+			h(SortButton, { sorts: SORTS[tab.id], current: sort, onPick: onSort })
+		),
+		state &&
+			(liked || items.length > 0) &&
 			h(
 				"div",
 				{ className: "oldlib-grid" },
-				isPlaylists && h(LikedSongs),
+				liked && h(LikedSongs),
 				items.map((item) => h(Card, { key: item.uri, item, playing: playing === item.uri }))
 			),
-		!items.length && state.items.length >= state.total && h(Message, { title: tab.empty, text: tab.hint }),
-		state.items.length < state.total && !error && h(More, { count: state.items.length, more }),
-		error && h(Message, { title: "Could not load everything" }, h("button", { type: "button", className: "oldlib-retry", onClick: reload }, "Try again"))
+		complete && !items.length && !error && h(Message, empty),
+		state && !complete && !error && h(More, { count: state.items.length, more }),
+		error && h(Message, { title: failure }, h(Retry, { onClick: reload }))
 	);
 }
 
 function Page() {
 	const { useState, useEffect } = Spicetify.React;
 	const { History } = Spicetify.Platform;
-	const [tab, setTab] = useState(() => tabAt(History.location.pathname));
+	const [{ tab, folder }, setView] = useState(() => viewAt(History.location.pathname));
 	const [sorts, setSorts] = useState(readSorts);
 	const sort = sortOf(tab, sorts);
 	const pickSort = (picked) => {
@@ -338,7 +374,7 @@ function Page() {
 		() =>
 			History.listen((update) => {
 				const pathname = (update.location ?? update).pathname;
-				if (pathname.startsWith(ROUTE)) setTab(tabAt(pathname));
+				if (pathname.startsWith(ROUTE)) setView(viewAt(pathname));
 			}),
 		[]
 	);
@@ -356,19 +392,13 @@ function Page() {
 						type: "button",
 						className: entry === tab ? "oldlib-tab oldlib-tab-active" : "oldlib-tab",
 						"aria-current": entry === tab ? "page" : undefined,
-						onClick: () => entry !== tab && go(entry.path),
+						onClick: () => (entry !== tab || folder) && go(entry.path),
 					},
 					entry.label
 				)
 			)
 		),
-		h(
-			"header",
-			{ className: "oldlib-header" },
-			h("h1", null, tab.label),
-			h(SortButton, { key: tab.id, sorts: SORTS[tab.id], current: sort, onPick: pickSort })
-		),
-		h(Grid, { key: `${tab.id}:${sort.id}`, tab, sort })
+		h(View, { key: `${folder ?? tab.id}:${sort.id}`, tab, folder, sort, onSort: pickSort })
 	);
 }
 
