@@ -739,8 +739,8 @@ html.oldlib-hide-home .main-globalNav-link-icon:not(.custom-navlink) { display: 
 		const songCount = async (uri) => (await PlaylistAPI.getMetadata(uri)).totalLength;
 
 		async function addSongs(item, uris) {
-			const what = uris.length === 1 ? "1 song" : `${uris.length} songs`;
-			const done = await change(`Could not add to ${nameOf(item)}`, async () => {
+			// Spotify shows its own message when this works.
+			await change(`Could not add to ${nameOf(item)}`, async () => {
 				const before = await songCount(item.uri);
 				await PlaylistAPI.add(item.uri, uris, { after: "end" });
 				const deadline = Date.now() + 6000;
@@ -750,7 +750,6 @@ html.oldlib-hide-home .main-globalNav-link-icon:not(.custom-navlink) { display: 
 				}
 				return true;
 			});
-			if (done) notify(`Added ${what} to ${nameOf(item)}`);
 		}
 
 		// ------------------------------------------------------------ reordering
