@@ -26,7 +26,7 @@ Both are plain JavaScript with no build step.
 
 - Playlists, Podcasts, Artists and Albums tabs with a cover grid
 - Playlist folders open on their own page, including folders inside folders
-- A sort button: recents, date added, name, or artist (creator for playlists and podcasts), remembered for each tab
+- A sort button: recents, date added, name, or artist (creator for playlists and podcasts), remembered for each tab. Playlists can also follow the sidebar's order
 - A play button on each cover, folders included
 
 If your playlists can't be loaded, Spotify's own library comes back.

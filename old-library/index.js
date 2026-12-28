@@ -18,7 +18,7 @@ const RECENTS = { id: "6", label: "Recents" };
 const ADDED = { id: "1", label: "Date added" };
 const NAME = { id: "0", label: "Name" };
 const SORTS = {
-	playlists: [RECENTS, ADDED, NAME, { id: "2", label: "Creator" }],
+	playlists: [RECENTS, ADDED, NAME, { id: "2", label: "Creator" }, { id: "4", label: "Custom order" }], // custom: as in the sidebar
 	podcasts: [RECENTS, ADDED, NAME, { id: "2", label: "Creator" }],
 	artists: [RECENTS, ADDED, NAME],
 	albums: [RECENTS, ADDED, NAME, { id: "2", label: "Artist" }],
