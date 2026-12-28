@@ -1,5 +1,8 @@
 .oldlib-page { padding-block: 0 32px; color: var(--spice-text); }
 
+/* Spotify's own page header would fade in over the tabs when scrolling. */
+.Root__main-view:has(.oldlib-page) .main-topBar-container { display: none; }
+
 .oldlib-tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; margin-inline: calc(var(--content-spacing, 24px) * -1); padding: 16px var(--content-spacing, 24px); background-color: var(--spice-main); }
 .oldlib-tab { height: 40px; padding: 0 16px; border: 0; border-radius: 4px; background: none; color: var(--spice-text); font: inherit; font-size: 14px; font-weight: 700; opacity: .7; cursor: pointer; }
 .oldlib-tab:hover { opacity: 1; }
