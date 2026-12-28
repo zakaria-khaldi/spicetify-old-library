@@ -14,6 +14,7 @@ Both are plain JavaScript with no build step.
 **Sidebar**
 
 - Home, Search, Your Library, Create Playlist and Liked Songs
+- A Marketplace link under Your Library, if Spicetify Marketplace is installed (it replaces the cart button in the top bar)
 - A compact, text-only playlist list, with nested folders that stay open or closed after a restart
 - The open playlist is highlighted, and the one playing has a speaker icon
 - Click to open, double-click to play

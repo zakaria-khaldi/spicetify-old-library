@@ -15,6 +15,8 @@
 	const HOVER_OPEN_DELAY = 700;
 	const LIBRARY_APP = "old-library"; // the custom app with the old "Your Library" page
 	const LIBRARY_PATH = `/${LIBRARY_APP}`;
+	const MARKETPLACE_APP = "marketplace";
+	const MARKETPLACE_PATH = `/${MARKETPLACE_APP}`;
 
 	// ---------------------------------------------------------------- startup
 
@@ -82,6 +84,7 @@
 		let tree = null; // null until playlists have loaded, and again if loading fails
 		let loadSeq = 0;
 		const hasLibraryPage = !!Spicetify.Config?.custom_apps?.includes(LIBRARY_APP);
+		const hasMarketplace = !!Spicetify.Config?.custom_apps?.includes(MARKETPLACE_APP);
 		let showNewLibrary = false; // "Your Library" was clicked, and the custom app is not installed
 		let playingUri = null;
 		let drag = null; // the playlist or folder being dragged, if any
@@ -131,6 +134,7 @@
 			plus: "M7 2h2v5h5v2H9v5H7V9H2V7h5z",
 			heart: "M8 14.2 6.9 13.2C3.4 10 1.2 8 1.2 5.5A3.5 3.5 0 0 1 4.8 2C6 2 7.2 2.6 8 3.5 8.8 2.6 10 2 11.2 2a3.5 3.5 0 0 1 3.6 3.5c0 2.5-2.2 4.5-5.7 7.7z",
 			chevron: "M5.3 2.3 11 8l-5.7 5.7-1.1-1.1L8.8 8 4.2 3.4z",
+			marketplace: "M151.909 72.923v6.5h10.097l8.663 44.567h48.968v-6.5h-43.61l-1.2-6.172h42.974l10.35-33.91h-59.915l-.872-4.485H151.91zm17.59 10.984h49.867l-6.393 20.91h-39.409l-4.064-20.91zm5.626 44.11a6.5 6.5 0 0 0-6.5 6.5 6.5 6.5 0 0 0 6.5 6.501 6.5 6.5 0 0 0 6.5-6.5 6.5 6.5 0 0 0-6.5-6.5zm38.274 0a6.5 6.5 0 0 0-6.5 6.5 6.5 6.5 0 0 0 6.5 6.501 6.5 6.5 0 0 0 6.5-6.5 6.5 6.5 0 0 0-6.5-6.5z",
 			back: "M10.7 2.3 5 8l5.7 5.7 1.1-1.1L7.2 8l4.6-4.6z",
 		};
 
@@ -141,8 +145,8 @@ html.oldlib-on .Root__nav-bar { --left-sidebar-width: var(--oldlib-width) !impor
 html.oldlib-on .Root__nav-bar > :not(#${PANEL_ID}) { display: none !important; }
 html:not(.oldlib-on) #${PANEL_ID} { display: none !important; }
 html:not(.oldlib-peek) #${BACK_ID} { display: none !important; }
-html.oldlib-on .custom-navlinks-scrollable_container [role="presentation"] > :has(> .custom-navlink[aria-label="Old Library"]),
-html.oldlib-on .custom-navlink[aria-label="Old Library"] { display: none !important; }
+html.oldlib-on .custom-navlinks-scrollable_container [role="presentation"] > :has(> .custom-navlink:is([aria-label="Old Library"], [aria-label="Marketplace"], [aria-label="Маркетплейс"])),
+html.oldlib-on .custom-navlink:is([aria-label="Old Library"], [aria-label="Marketplace"], [aria-label="Маркетплейс"]) { display: none !important; }
 html.oldlib-hide-home .main-globalNav-link-icon:not(.custom-navlink) { display: none !important; }
 
 #${PANEL_ID} {
@@ -363,6 +367,10 @@ html.oldlib-hide-home .main-globalNav-link-icon:not(.custom-navlink) { display: 
 		const list = h("div", { class: "oldlib-list", role: "tree", "aria-label": "Playlists" });
 		const resizer = h("div", { class: "oldlib-resizer", title: "Drag to resize, double-click to reset" });
 
+		// Marketplace's own icon, which is drawn away from the origin.
+		const marketplaceIcon = icon(PATHS.marketplace);
+		marketplaceIcon.setAttribute("viewBox", "151.909 72.923 76.465 68.262");
+
 		const panel = h(
 			"nav",
 			{ id: PANEL_ID, "aria-label": "Old library" },
@@ -373,6 +381,7 @@ html.oldlib-hide-home .main-globalNav-link-icon:not(.custom-navlink) { display: 
 				showNewLibrary = true;
 				applyMode();
 			}),
+			...(hasMarketplace ? [link("Marketplace", marketplaceIcon, MARKETPLACE_PATH, () => go(MARKETPLACE_PATH))] : []),
 			h("div", { class: "oldlib-gap" }),
 			link("Create Playlist", tile(PATHS.plus), undefined, () => createPlaylist()),
 			likedLink,
