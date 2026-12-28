@@ -176,7 +176,7 @@ html.oldlib-hide-home .main-globalNav-link-icon:not(.custom-navlink) { display: 
 }
 #${PANEL_ID} .oldlib-row > * { pointer-events: none; }
 #${PANEL_ID} .oldlib-row:hover { opacity: 1; }
-#${PANEL_ID} .oldlib-row.oldlib-active { opacity: 1; font-weight: 700; background-color: rgba(var(--spice-rgb-selected-row), .1); }
+#${PANEL_ID} .oldlib-row.oldlib-active { opacity: 1; font-weight: 700; }
 #${PANEL_ID} .oldlib-row.oldlib-missing { font-style: italic; opacity: .4; }
 #${PANEL_ID} .oldlib-row.oldlib-dragged { opacity: .35; }
 #${PANEL_ID} .oldlib-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
